@@ -1,5 +1,6 @@
 from pydantic_settings import BaseSettings
 from typing import Optional
+import os
 
 
 class Settings(BaseSettings):
@@ -14,7 +15,13 @@ class Settings(BaseSettings):
     api_description: str = "API for Canadian immigration and labour market data"
 
     # CORS
-    cors_origins: list = ["http://localhost:3000", "http://localhost:5173"]
+    cors_origins: str = "http://localhost:3000,http://localhost:5173"
+
+    def get_cors_origins(self) -> list:
+        """Parse CORS origins from comma-separated string"""
+        if self.cors_origins == "*":
+            return ["*"]
+        return [origin.strip() for origin in self.cors_origins.split(",")]
 
     # Data sources
     ircc_processing_times_url: str = "https://www.canada.ca/en/immigration-refugees-citizenship/services/application/check-processing-times.html"

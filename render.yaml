@@ -1,0 +1,77 @@
+databases:
+  - name: immitracker-db
+    databaseName: immitracker
+    user: immiuser
+    plan: free
+
+services:
+  # Backend API Service
+  - type: web
+    name: immitracker-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    region: oregon
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: immitracker-db
+          property: connectionString
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: UPDATE_SCHEDULE_CRON
+        value: "0 2 * * *"
+      - key: SCRAPER_DELAY_SECONDS
+        value: "2"
+      - key: MAX_RETRIES
+        value: "3"
+      - key: TIMEOUT_SECONDS
+        value: "30"
+    healthCheckPath: /health
+    autoDeploy: true
+
+  # Frontend Service
+  - type: web
+    name: immitracker-frontend
+    runtime: docker
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    plan: free
+    region: oregon
+    envVars:
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: immitracker-backend
+          property: url
+    healthCheckPath: /health
+    autoDeploy: true
+
+  # Background Worker for Data Pipeline
+  - type: worker
+    name: immitracker-scheduler
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    region: oregon
+    dockerCommand: python -m app.scheduler
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: immitracker-db
+          property: connectionString
+      - key: LOG_LEVEL
+        value: INFO
+      - key: UPDATE_SCHEDULE_CRON
+        value: "0 2 * * *"
+      - key: SCRAPER_DELAY_SECONDS
+        value: "2"
+      - key: MAX_RETRIES
+        value: "3"
+      - key: TIMEOUT_SECONDS
+        value: "30"
+    autoDeploy: true
