@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: immi-tracker-db
+    environment:
+      POSTGRES_DB: immitracker
+      POSTGRES_USER: immiuser
+      POSTGRES_PASSWORD: immipass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/migrations/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U immiuser -d immitracker"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: immi-tracker-backend
+    environment:
+      DATABASE_URL: postgresql://immiuser:immipass@postgres:5432/immitracker
+      PYTHONUNBUFFERED: 1
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - ./data_pipeline:/app/data_pipeline
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: immi-tracker-scheduler
+    environment:
+      DATABASE_URL: postgresql://immiuser:immipass@postgres:5432/immitracker
+      PYTHONUNBUFFERED: 1
+    volumes:
+      - ./backend:/app
+      - ./data_pipeline:/app/data_pipeline
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: python -m app.scheduler
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: immi-tracker-frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - VITE_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
